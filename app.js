@@ -70,7 +70,7 @@ function docHTML(p){const c=citas.find(x=>x.id===p.citaId);const l=leyendo.get(p
   return `<div class="doc"><button class="th" data-ver="${esc(p.id)}" aria-label="Ver documento">${img?`<img data-src="${esc(p.paginas[0])}" alt="">`:'<span style="font-size:42px">📄</span>'}</button><div class="in">
   ${tipoDe(p)==='justificante'?(p.fecha?`<p class="when" style="font-size:20px;margin:0">${esc(cap(flarga(p.fecha)))}</p>`:`<label for="fj-${esc(p.id)}" style="margin-top:0">¿De qué día es este justificante?</label><input type="date" id="fj-${esc(p.id)}" data-fj="${esc(p.id)}">`):''}
   <h4>${esc(p.titulo||p.nombre)}</h4><p class="meta">${esc(p.fecha?flarga(p.fecha):'Sin fecha')}${p.especialidad?' · '+esc(p.especialidad):''}${(p.paginas||[]).length>1?' · '+p.paginas.length+' págs.':''}</p>
-  ${l!==undefined?`<p class="when">Leyendo el parte… ${Math.round(l*100)}%</p><div class="bar"><i style="width:${Math.round(l*100)}%"></i></div>`:''}
+  ${l!==undefined?(l<0?`<p class="when">Preparando el lector… La primera vez puede tardar hasta un minuto.</p><div class="bar"><i style="width:5%"></i></div>`:`<p class="when">Leyendo el parte… ${Math.round(l*100)}%</p><div class="bar"><i style="width:${Math.round(l*100)}%"></i></div>`):''}
   ${p.medico?`<p class="meta">${esc(p.medico)}</p>`:''}
   ${p.diagnostico?`<p><span class="k">Diagnóstico:</span> ${esc(p.diagnostico)}</p>`:''}
   ${p.indicaciones?`<p><span class="k">Indicaciones:</span> ${esc(p.indicaciones.slice(0,220))}${p.indicaciones.length>220?'…':''}</p>`:''}
@@ -83,7 +83,7 @@ function docHTML(p){const c=citas.find(x=>x.id===p.citaId);const l=leyendo.get(p
   <div class="row"><button data-editdoc="${esc(p.id)}">Editar datos</button>${l===undefined?`<button data-read="${esc(p.id)}">Volver a leer</button>`:''}</div></div></div>`}
 async function renderDocs(){const q=$('#q2').value.trim().toLowerCase();
   const cuenta=t=>partes.filter(p=>tipoDe(p)===t).length;
-  $('#filtros').innerHTML=`<button class="chip" data-filtro="" aria-pressed="${!filtro}">Todos (${partes.length})</button>`+Object.keys(TIPOS).filter(t=>cuenta(t)||t==='justificante').map(t=>`<button class="chip" data-filtro="${t}" aria-pressed="${filtro===t}">${TIPOS[t]} (${cuenta(t)})</button>`).join('');
+  if($('#filtros'))$('#filtros').innerHTML=`<button class="chip" data-filtro="" aria-pressed="${!filtro}">Todos (${partes.length})</button>`+Object.keys(TIPOS).filter(t=>cuenta(t)||t==='justificante').map(t=>`<button class="chip" data-filtro="${t}" aria-pressed="${filtro===t}">${TIPOS[t]} (${cuenta(t)})</button>`).join('');
   const l=partes.filter(p=>!filtro||tipoDe(p)===filtro).filter(p=>!q||[p.titulo,p.nombre,p.especialidad,p.medico,p.centro,p.diagnostico,p.indicaciones,p.notas,p.texto].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.fecha||'9').localeCompare(a.fecha||'9')||(b.creado||0)-(a.creado||0));
   $('#docs').innerHTML=l.map(docHTML).join('')||`<p class="empty">${q?'Nada coincide.':'Aún no has guardado ningún parte.'}</p>`;
   for(const im of document.querySelectorAll('#docs img[data-src]'))url(im.dataset.src).then(u=>{im.src=u})}
@@ -154,7 +154,7 @@ async function crearParte(blobs,nombre,mime,extra={}){const pags=[];
   const p={id:uid(),nombre,mime,titulo:nombre,paginas:pags,fecha:'',pruebas:[],creado:Date.now(),...extra};await guardar('partes',p);persistir();return p.id}
 async function leer(id){const p=partes.find(x=>x.id===id);if(!p||leyendo.has(id))return;
   if(!window.OCR||!window.Tesseract){say('El lector aún se está cargando. Prueba en unos segundos.');return}
-  leyendo.set(id,0);renderDocs();let ult=0;
+  leyendo.set(id,-1);renderDocs();let ult=0;
   try{const blobs=await Promise.all(p.paginas.map(leerArchivo));
     const r=await OCR.leer(blobs,x=>{leyendo.set(id,x);if(Date.now()-ult>400){ult=Date.now();renderDocs()}});
     const a=OCR.analizar(r.texto);const q=partes.find(x=>x.id===id)||p;
@@ -171,17 +171,24 @@ async function subir(files){const ids=[];
     try{ids.push(await crearParte([pdf?f:await aJpeg(f)],f.name.replace(/\.[^.]+$/,''),pdf?'application/pdf':'image/jpeg'))}catch(e){say(f.name+': no se pudo abrir. Prueba con «Hacer foto».',6000)}}
   for(const id of ids)await leer(id)}
 let bandeja=[];
+async function guardaBandeja(){try{const ks=await new Promise(r=>{const q=idb.transaction('archivos').objectStore('archivos').getAllKeys();q.onsuccess=()=>r(q.result)});
+  for(const k of ks)if(String(k).startsWith('tray-'))await quitar('archivos',k);
+  for(let i=0;i<bandeja.length;i++)await poner('archivos',{id:'tray-'+i,blob:bandeja[i]})}catch(e){}}
+async function recuperaBandeja(){try{const ks=await new Promise(r=>{const q=idb.transaction('archivos').objectStore('archivos').getAllKeys();q.onsuccess=()=>r(q.result)});
+  const t=ks.filter(k=>String(k).startsWith('tray-')).sort();if(!t.length)return;bandeja=(await Promise.all(t.map(leerArchivo))).filter(Boolean);pintaBandeja();if(bandeja.length){location.hash='#partes';say('Tenías fotos sin guardar. Pulsa «Guardar y leer».',6000)}}catch(e){}}
 function pintaBandeja(){$('#tray').hidden=!bandeja.length;$('#trayn').textContent=bandeja.length===1?'1 página.':bandeja.length+' páginas.';
   for(const im of $('#pages').querySelectorAll('img'))URL.revokeObjectURL(im.src);
   $('#pages').innerHTML=bandeja.map((b,i)=>`<div><img src="${URL.createObjectURL(b)}" alt="Página ${i+1}"><button data-quita="${i}" aria-label="Quitar página ${i+1}">✕</button></div>`).join('')}
 async function foto(e){const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{bandeja.push(await aJpeg(f));pintaBandeja()}catch(err){say('No se pudo abrir la foto. Prueba otra vez.',6000)}}
+  say('Preparando la foto…',0);
+  try{bandeja.push(await aJpeg(f));pintaBandeja();await guardaBandeja();$('#tray').scrollIntoView({behavior:'smooth',block:'center'});say('Foto añadida. Pulsa «Guardar y leer».',5000)}
+  catch(err){say('No se pudo abrir la foto ('+String(err&&(err.message||err)).slice(0,60)+'). Prueba otra vez.',8000)}}
 $('#cam').onchange=foto;$('#cam2').onchange=foto;
 $('#pages').onclick=e=>{const b=e.target.closest('[data-quita]');if(b){bandeja.splice(+b.dataset.quita,1);pintaBandeja()}};
-$('#descartar').onclick=()=>{bandeja=[];pintaBandeja()};
+$('#descartar').onclick=()=>{bandeja=[];pintaBandeja();guardaBandeja()};
 $('#guardar').onclick=async()=>{if(!bandeja.length)return;const d=new Date();
   try{const tb=$('#tipoB').value;const extra=tb?{tipo:tb,tipoManual:true}:{};if(preset){extra.citaId=preset;const c=citas.find(x=>x.id===preset);if(c&&!extra.fecha){extra.fecha=c.fecha;extra.especialidad=c.especialidad}}
-  const id=await crearParte(bandeja,(tb==='justificante'?'Justificante del ':'Parte del ')+d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' '+pad(d.getHours())+':'+pad(d.getMinutes()),'image/jpeg',extra);bandeja=[];pintaBandeja();preset=null;$('#tipoB').value='';leer(id)}
+  const id=await crearParte(bandeja,(tb==='justificante'?'Justificante del ':'Parte del ')+d.toLocaleDateString('es-ES',{day:'numeric',month:'short'})+' '+pad(d.getHours())+':'+pad(d.getMinutes()),'image/jpeg',extra);bandeja=[];pintaBandeja();guardaBandeja();preset=null;$('#tipoB').value='';leer(id)}
   catch(e){say('No se pudo guardar. ¿Queda espacio en el teléfono?',6000)}};
 $('#file').onchange=e=>{subir([...e.target.files]);e.target.value=''};
 
@@ -248,6 +255,6 @@ $('#q').oninput=render;$('#q2').oninput=renderDocs;
 
 /* ---------- arranque ---------- */
 async function cargar(){[citas,partes,sueltos]=await Promise.all([todos('citas'),todos('partes'),todos('pendientes')]);render()}
-(async()=>{try{idb=await abrir();await cargar()}catch(e){$('#next').innerHTML='<div class="b"><p>No se puede guardar en este navegador. Si estás en modo privado, ábrela en modo normal.</p></div>'}})();
+(async()=>{try{idb=await abrir();await cargar();recuperaBandeja()}catch(e){$('#next').innerHTML='<div class="b"><p>No se puede guardar en este navegador. Si estás en modo privado, ábrela en modo normal.</p></div>'}})();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }

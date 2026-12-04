@@ -76,8 +76,9 @@ const PIDE=/(solicit|se pide|pedir|pendiente|realizar|programa|se cita|citar|der
 const H={
  diagnostico:/^\s*(diagn[óo]sticos?( principal| de presunci[óo]n| definitivo)?|juicio cl[íi]nico|impresi[óo]n diagn[óo]stica|orientaci[óo]n diagn[óo]stica|j\.\s?c\.)\s*:?\s*/i,
  indicaciones:/^\s*(tratamiento( recomendado| actual)?|plan( terap[ée]utico| de actuaci[óo]n)?|recomendaciones|indicaciones|pauta|actitud|conducta a seguir)\s*:?\s*/i,
- motivo:/^\s*motivo( de (la )?(consulta|ingreso|derivaci[óo]n))?\s*:\s*/i,
- otro:/^\s*(antecedentes|exploraci[óo]n|anamnesis|enfermedad actual|pruebas complementarias|evoluci[óo]n|historia|datos del paciente|resultados?)\b/i
+ motivo:/^\s*motivo( de (la )?(consulta|ingreso|derivaci[óo]n|solicitud|petici[óo]n))?\s*:\s*/i,
+ peticiones:/^\s*(peticiones|pruebas solicitadas|determinaciones|estudios solicitados)\s*:?\s*/i,
+ otro:/^\s*(antecedentes|exploraci[óo]n|anamnesis|enfermedad actual|pruebas complementarias|evoluci[óo]n|historia|datos del paciente|resultados?|tubos|observaciones|prioridad|centro peticionario|unidad|m[ée]dico|[áa]mbito|fecha|hora|citar|firma)\b/i
 };
 
 function fechas(t){const out=[];let m;
@@ -101,16 +102,18 @@ function analizar(texto){
   const pasadas=fs.filter(x=>x.f<=h&&!x.sinAno).sort((a,b)=>b.f.localeCompare(a.f));
   const conFecha=pasadas.find(x=>/fecha|consulta|informe|alta|visita/.test(x.ctx));
   r.fecha=(conFecha||pasadas[0]||{}).f||'';
-  const fut=fs.filter(x=>x.f>h);
+  const cap=fs.find(x=>/(citar|pedir cita|cita)\s+a\s+partir\s+del?\s*:?\s*$/i.test(t.slice(Math.max(0,x.i-30),x.i)));
+  if(cap)r.citarDesde=cap.f;
+  const fut=fs.filter(x=>x.f>h&&x!==cap);
   const prox=fut.find(x=>/cita|revisi|control|pr[óo]xim|consulta|volver|acudir|seguimiento|d[íi]a/.test(x.ctx))||fut[0];
-  if(prox){const HR=/\b([01]?\d|2[0-3])\s*[:.h]\s*([0-5]\d)\b/;const hm=HR.exec(prox.after)||HR.exec(t.slice(prox.i,prox.i+160))||HR.exec(prox.ctx);
+  if(prox){const HR=/\b([01]?\d|2[0-3])\s*[:.h]\s*([0-5]\d)\b/;const hm=HR.exec(prox.after)||HR.exec(t.slice(prox.i,prox.i+80));
     const h1=!hm&&/a las\s+([01]?\d|2[0-3])\b/i.exec(t.slice(prox.i,prox.i+160));
     r.proxima={fecha:prox.f,hora:hm?pad(hm[1])+':'+hm[2]:h1?pad(h1[1])+':00':'',especialidad:'',motivo:''}}
   if(!r.fecha&&prox&&/citaci|cita previa|\bcita\s*:|le recordamos|ha sido citad|tiene (usted )?(una )?cita|fecha de (la )?cita/i.test(t))r.fecha=prox.f;
   // especialidad: la más mencionada
   // 1º: campos con etiqueta (Unidad peticionaria, Servicio solicitante, Especialidad, Agenda…)
   let best=null,bn=0;
-  const LAB=/(unidad|servicio|secci[óo]n)\s+(peticionari[oa]|solicitante|petici[óo]n|de destino|destino|responsable)|especialidad|agenda|prestaci[óo]n|servicio|unidad/i;
+  const LAB=/((unidad|servicio|secci[óo]n)\s+(peticionari[oa]|solicitante|de petici[óo]n|de destino|destino|responsable)|especialidad|agenda|prestaci[óo]n|servicio|unidad)\s*:/i;
   const ls0=t.split('\n');
   for(let i=0;i<ls0.length&&!best;i++){const m=LAB.exec(ls0[i]);if(!m)continue;
     let v=ls0[i].slice(m.index+m[0].length).replace(/^[\s:.\-]+/,'').trim();if(v.length<3&&ls0[i+1])v=ls0[i+1].trim();if(!v)continue;
@@ -121,26 +124,39 @@ function analizar(texto){
   r.especialidad=best||'';if(r.proxima)r.proxima.especialidad=r.especialidad;
   // médico
   const md=/\b(Dra?\.|Dr\b|Doctora?)[ \t]*\.?[ \t]*((?:[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+\.?[ \t]?){1,4})/.exec(t);
+  const mp=/m[ée]dic[oa]\s*(peticionari[oa]|solicitante|responsable|que solicita)?\s*:\s*([^\n]{4,60})/i.exec(t);
+  if(mp&&!md){let n=mp[2].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ, .]/g,'').trim();if(n.includes(',')){const [ap,no]=n.split(',');n=(no.trim()+' '+ap.trim()).trim()}r.medico=('Dr/a. '+n).slice(0,60)}
   if(md)r.medico=(md[1].replace(/octor(a?)/,'r$1').replace(/^D(ra?)$/,'D$1.')+' '+md[2].trim()).replace(/\s+/g,' ').slice(0,60);
   // centro
   const lns=t.split('\n').map(s=>s.trim()).filter(Boolean);
   const cen=lns.find(l=>/(hospital|centro de salud|\bc\.\s?s\.|cl[íi]nica|ambulatorio|centro de especialidades|policl[íi]nica|centro m[ée]dico)/i.test(l));
-  if(cen)r.centro=cen.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ]+/,'').slice(0,80);
+  if(cen){const mi=/(hospital|centro de salud|\bc\.\s?s\.|cl[íi]nica|ambulatorio|centro de especialidades|policl[íi]nica|centro m[ée]dico)/i.exec(cen);let c=cen.slice(mi.index).replace(/[|\[\]]/g,'').trim();
+    if(/(universitario|general|hospital)$/i.test(c)){const nx=lns[lns.indexOf(cen)+1]||'';const runs=nx.match(/[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?: (?:de |del |la |y )?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+/g)||[];const best2=runs.sort((a,b)=>b.length-a.length)[0];if(best2)c+=' '+best2}
+    r.centro=c.slice(0,80)}
   // secciones
-  let sec=null;const S={diagnostico:[],indicaciones:[],motivo:[]};
+  let sec=null;const S={diagnostico:[],indicaciones:[],motivo:[],peticiones:[]};
+  const limpio=l=>{const le=(l.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g)||[]).length;return le>=4&&le/l.length>0.6};
   for(const l of lns){let hit=false;
-    for(const k of ['diagnostico','indicaciones','motivo']){const m=H[k].exec(l);if(m){sec=k;hit=true;const rest=l.slice(m[0].length).trim();if(rest)S[k].push(rest);break}}
+    for(const k of ['diagnostico','indicaciones','motivo','peticiones']){const m=H[k].exec(l);if(m){sec=k;hit=true;const rest=l.slice(m[0].length).trim();if(rest)S[k].push(rest);break}}
     if(hit)continue;if(H.otro.test(l)){sec=null;continue}
-    if(sec&&S[sec].join(' ').length<500)S[sec].push(l)}
+    if(sec&&limpio(l)&&S[sec].join(' ').length<600)S[sec].push(l.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ(]*(?:[A-Z]{1,2}\s+)?(?=[A-ZÁÉÍÓÚÑ][a-záéíóúñ(])/,'').replace(/[\s|—\-_]+[A-Za-zÁÍ]?[\s|—]*$/,'').trim())}
   r.diagnostico=S.diagnostico.join(' ').slice(0,500);r.indicaciones=S.indicaciones.join('\n').slice(0,600);r.motivo=S.motivo.join(' ').slice(0,300);
+  if(!r.diagnostico&&r.motivo)r.diagnostico=r.motivo;
+  const ayunas=/ayunas/i.test(t);
+  const LABT=/(hep[áa]tico|lip[íi]dico|b[áa]sico|linfocitos|hemograma|\big[gam]\b|inmunoglob|complemento|prote[íi]na c|sedimentaci|inmunol[óo]gica|glucosa|colesterol|vitamina|ferritina|hierro|\btsh\b|tiroid|orina|coagulaci|perfil|serolog|hemoglobina|creatinina|[áa]cido [úu]rico|anticuerpos|marcadores|psa\b|transaminasas)/i;
+  if(!S.peticiones.length)for(const l of lns)if(LABT.test(l)&&!/^(fecha|motivo|unidad|servicio)/i.test(l)&&!S.motivo.includes(l)&&!S.diagnostico.includes(l)){const le=(l.match(/[A-Za-zÁÉÍÓÚÑáéíóúñ]/g)||[]).length;if(le>=4)S.peticiones.push(l.replace(/^[^A-Za-zÁÉÍÓÚÑáéíóúñ(]*(?:[A-Z]{1,2}\s+)?(?=[A-ZÁÉÍÓÚÑ][a-záéíóúñ(])/,'').replace(/[\s|—\-_,]+[A-Za-zÁÍ]?[\s|—\[\]io]*$/,'').trim())}
+  if(S.peticiones.length){const ps=S.peticiones.filter(x=>!/citaci|extracci/i.test(x));r.indicaciones=(r.indicaciones?r.indicaciones+'\n':'')+'Pruebas pedidas'+(ayunas?' (en ayunas)':'')+': '+ps.join('; ')}
+  const esAnalitica=/laborator|extracci[óo]n|anal[íi]tica|hemograma/i.test(t);
+  if(r.citarDesde){const d=new Date(r.citarDesde+'T12:00');r.pruebas.push(`Pedir cita para ${esAnalitica?'la analítica':'la prueba'}${ayunas?' (en ayunas)':''} a partir del ${d.toLocaleDateString('es-ES',{day:'numeric',month:'long',year:'numeric'})}`)}
+  else if(S.peticiones.length&&esAnalitica)r.pruebas.push('Pedir cita y hacer la analítica'+(ayunas?' en ayunas':''));
   if(r.proxima)r.proxima.motivo=r.motivo?('Revisión: '+r.motivo).slice(0,120):'Revisión';
   // pruebas pendientes
   const cand=[...S.indicaciones,...lns.filter(l=>PIDE.test(l))];const vistos=new Set();
   for(const l of cand){if(!PRUEBAS.test(l))continue;const s=l.replace(/^[-•*·\d.)\s]+/,'').slice(0,140);const k=s.toLowerCase();if(!vistos.has(k)&&s.length>3){vistos.add(k);r.pruebas.push(s)}if(r.pruebas.length>=8)break}
   // tipo de documento
-  const tipos=[['Justificante',/justificante|certifica que|hace constar|ha (asistido|acudido|sido atendid)|asistencia a (la )?(consulta|cita)|ha permanecido/i],['Informe de alta',/informe de alta|alta hospitalaria/i],['Resultados de análisis',/resultados? de (laboratorio|an[áa]lisis)|hemograma|bioqu[íi]mica/i],['Informe de radiología',/informe radiol|t[ée]cnica:|hallazgos:/i],
+  const tipos=[['Solicitud de analítica',/solicitud de asistencia a laborator|solicitud de an[áa]lisis|petici[óo]n de (an[áa]lisis|anal[íi]tica|laboratorio)|unidad receptora:?\s*laborator/i],['Justificante',/justificante|certifica que|hace constar|ha (asistido|acudido|sido atendid)|asistencia a (la )?(consulta|cita)|ha permanecido/i],['Informe de alta',/informe de alta|alta hospitalaria/i],['Resultados de análisis',/resultados? de (laboratorio|an[áa]lisis)|hemograma|bioqu[íi]mica/i],['Informe de radiología',/informe radiol|t[ée]cnica:|hallazgos:/i],
     ['Receta',/receta|prescripci[óo]n/i],['Citación',/citaci[óo]n|cita previa|\bcita\s*:|le recordamos su cita/i],['Volante',/volante|hoja de derivaci[óo]n|interconsulta/i],['Informe de consulta',/informe|consulta/i]];
-  const tp=tipos.find(x=>x[1].test(t));r.tipo=!tp?'otro':tp[0]==='Justificante'?'justificante':tp[0]==='Citación'?'citacion':tp[0]==='Receta'?'receta':/análisis|radiología/.test(tp[0])?'analisis':'informe';r.titulo=(tp?tp[0]:'Documento')+(r.especialidad&&r.especialidad!=='Análisis clínicos'?' de '+r.especialidad:'');
+  const tp=tipos.find(x=>x[1].test(t));r.tipo=!tp?'otro':tp[0]==='Justificante'?'justificante':tp[0]==='Citación'?'citacion':tp[0]==='Receta'?'receta':/análisis|analítica|radiología/.test(tp[0])?'analisis':'informe';r.titulo=(tp?tp[0]:'Documento')+(r.especialidad&&r.especialidad!=='Análisis clínicos'?' de '+r.especialidad:'');
   return r;
 }
 window.OCR={leer,analizar,mejorar,onProg:null,_fechas:fechas};
