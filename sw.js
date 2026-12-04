@@ -1,4 +1,4 @@
-const V='carpeta-v1';
+const V='carpeta-v2';
 const FILES=['./','index.html','app.js','ocr.js','manifest.webmanifest','icon-192.png','icon-512.png','apple-touch-icon.png','maskable-512.png',
 'tesseract.min.js','worker.min.js','tesseract-core-lstm.wasm.js','tesseract-core-simd-lstm.wasm.js','spa.traineddata','pdf.min.js','pdf.worker.min.js'];
 const BIG=/(tesseract|worker|pdf|traineddata)/;

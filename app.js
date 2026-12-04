@@ -71,6 +71,9 @@ function docHTML(p){const c=citas.find(x=>x.id===p.citaId);const l=leyendo.get(p
   ${p.diagnostico?`<p><span class="k">Diagnóstico:</span> ${esc(p.diagnostico)}</p>`:''}
   ${p.indicaciones?`<p><span class="k">Indicaciones:</span> ${esc(p.indicaciones.slice(0,220))}${p.indicaciones.length>220?'…':''}</p>`:''}
   ${c?`<p class="note">De la cita de ${esc(c.especialidad||'')} del ${esc(flarga(c.fecha))}</p>`:''}
+  ${p.error?`<p class="warn">No se pudo leer: ${esc(p.error)}</p>`:''}
+  ${p.texto!==undefined&&!p.fecha&&!p.especialidad&&!p.medico&&!p.diagnostico&&!p.sugerida?`<p class="warn">No he encontrado fechas ni datos claros en este parte.${(p.texto||'').trim().length<30?' Casi no se ha leído texto: repite la foto de cerca, recta y con buena luz.':' Rellénalos con «Editar datos» o mira el texto leído.'}</p>`:''}
+  ${p.texto&&p.texto.trim()?`<details><summary>Ver el texto leído</summary><pre>${esc(p.texto)}</pre></details>`:''}
   ${p.revisar?'<span class="chip red">Revisa que los datos estén bien</span>':''}
   ${p.sugerida?`<div class="sug"><span class="k">Próxima cita encontrada:</span> ${esc(flarga(p.sugerida.fecha))}${p.sugerida.hora?' a las '+esc(p.sugerida.hora):''}<div class="row"><button class="pri" data-addsug="${esc(p.id)}">Añadir a mis citas</button><button data-nosug="${esc(p.id)}">No</button></div></div>`:''}
   <div class="row"><button data-editdoc="${esc(p.id)}">Editar datos</button>${l===undefined?`<button data-read="${esc(p.id)}">Volver a leer</button>`:''}</div></div></div>`}
@@ -153,9 +156,9 @@ async function leer(id){const p=partes.find(x=>x.id===id);if(!p||leyendo.has(id)
     const d={...q,texto:r.texto,titulo:keep('titulo',a.titulo||q.titulo),fecha:keep('fecha',a.fecha),especialidad:keep('especialidad',a.especialidad),medico:keep('medico',a.medico),centro:keep('centro',a.centro),
       diagnostico:keep('diagnostico',a.diagnostico),indicaciones:keep('indicaciones',a.indicaciones),pruebas:q.pruebas&&q.pruebas.length?q.pruebas:mergeP(a.pruebas.join('\n'),[]),
       citaId:q.citaId||(cita?cita.id:null),sugerida:a.proxima&&!citas.some(c=>c.fecha===a.proxima.fecha)?a.proxima:null,revisar:true};
-    leyendo.delete(id);await guardar('partes',d);
+    d.error='';leyendo.delete(id);await guardar('partes',d);
     say(r.texto.trim().length<30?'Casi no se ha podido leer texto. Prueba con una foto más nítida y con buena luz.':r.conf<55?'Parte guardado. La foto se lee regular: revisa los datos.':'Parte leído y guardado. Revisa que los datos estén bien.',6000)}
-  catch(e){console.error(e);leyendo.delete(id);renderDocs();say('No se pudo leer el parte. Está guardado: puedes rellenar los datos a mano.',6000)}}
+  catch(e){console.error(e);leyendo.delete(id);const q=partes.find(x=>x.id===id);if(q)await guardar('partes',{...q,error:String(e&&(e.message||e)).slice(0,160)}).catch(()=>{});renderDocs();say('No se pudo leer el parte. Está guardado: puedes rellenar los datos a mano.',6000)}}
 async function subir(files){const ids=[];
   for(const f of files){const pdf=/pdf$/.test(f.type)||/\.pdf$/i.test(f.name);
     try{ids.push(await crearParte([pdf?f:await aJpeg(f)],f.name.replace(/\.[^.]+$/,''),pdf?'application/pdf':'image/jpeg'))}catch(e){say(f.name+': no se pudo abrir. Prueba con «Hacer foto».',6000)}}

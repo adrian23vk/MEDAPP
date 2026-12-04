@@ -11,7 +11,17 @@ function worker(onProg){
   }
   return workerP;
 }
-async function ocrImagen(blob){const w=await worker();const r=await w.recognize(blob);return {texto:r.data.text||'',conf:r.data.confidence||0}}
+async function mejorar(blob){
+  let im;try{im=await createImageBitmap(blob)}catch(e){return blob}
+  const W=im.width,Hh=im.height,k=Math.min(2.5,2400/Math.max(W,Hh));const cv=document.createElement('canvas');cv.width=Math.round(W*k);cv.height=Math.round(Hh*k);
+  const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0,cv.width,cv.height);
+  const d=cx.getImageData(0,0,cv.width,cv.height),px=d.data,hist=new Uint32Array(256),n=px.length/4;
+  for(let i=0;i<px.length;i+=4){const g=(px[i]*299+px[i+1]*587+px[i+2]*114)/1000|0;px[i]=g;hist[g]++}
+  let lo=0,hi=255,acc=0;for(let v=0;v<256;v++){acc+=hist[v];if(acc>n*0.02){lo=v;break}}acc=0;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>n*0.10){hi=v;break}}
+  const sc=255/Math.max(30,hi-lo);
+  for(let i=0;i<px.length;i+=4){const g=Math.max(0,Math.min(255,(px[i]-lo)*sc));px[i]=px[i+1]=px[i+2]=g}
+  cx.putImageData(d,0,0);return await new Promise(r=>cv.toBlob(b=>r(b||blob),'image/png'))}
+async function ocrImagen(blob){const w=await worker();const r=await w.recognize(await mejorar(blob));return {texto:r.data.text||'',conf:r.data.confidence||0}}
 
 async function pdfAImagenes(blob,max){
   pdfjsLib.GlobalWorkerOptions.workerSrc='pdf.worker.min.js';
@@ -66,8 +76,13 @@ const H={
 function fechas(t){const out=[];let m;
   const r1=/\b(\d{1,2})\s*[\/\-.]\s*(\d{1,2})\s*[\/\-.]\s*(\d{4}|\d{2})\b/g;
   while(m=r1.exec(t)){let d=+m[1],mo=+m[2],y=+m[3];if(y<100)y+=2000;if(mo>=1&&mo<=12&&d>=1&&d<=31&&y>1900&&y<2100)out.push({f:`${y}-${pad(mo)}-${pad(d)}`,i:m.index,len:m[0].length})}
-  const r2=new RegExp('\\b(\\d{1,2})\\s+de\\s+('+MESES.join('|')+')\\s+(?:de(?:l)?\\s+)?(\\d{4})\\b','gi');
-  while(m=r2.exec(t)){const mo=MESES.indexOf(m[2].toLowerCase())+1;out.push({f:`${m[3]}-${pad(mo)}-${pad(+m[1])}`,i:m.index,len:m[0].length})}
+  const AB=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+  const r2=new RegExp('\\b(\\d{1,2})[\\s\\-./]*(?:de[\\s]+)?('+MESES.join('|')+'|(?:ene|feb|mar|abr|may|jun|jul|ago|sept?|set|oct|nov|dic)(?![a-záéíóúñ]))\\.?(?:[\\s\\-./,]*(?:de(?:l)?\\s+)?(\\d{4}|\\d{2})(?!\\d))?','gi');
+  const hy=hoy();
+  while(m=r2.exec(t)){const mm=m[2].toLowerCase();let mo=MESES.indexOf(mm)+1;if(!mo)mo=AB.indexOf(mm.slice(0,3)==='set'?'sep':mm.slice(0,3))+1;const d=+m[1];if(!mo||d<1||d>31)continue;
+    let y=m[3]?+m[3]:0;if(y&&y<100)y+=2000;
+    if(!y){y=+hy.slice(0,4);const f0=`${y}-${pad(mo)}-${pad(d)}`;const dias=(new Date(y,mo-1,d)-new Date())/864e5;if(dias<-60)y++}
+    out.push({f:`${y}-${pad(mo)}-${pad(d)}`,i:m.index,len:m[0].length,sinAno:!m[3]})}
   return out.map(x=>({...x,ctx:t.slice(Math.max(0,x.i-70),x.i+x.len+40).toLowerCase(),after:t.slice(x.i+x.len,x.i+x.len+40)}));
 }
 function hoy(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
@@ -75,14 +90,16 @@ function hoy(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)
 function analizar(texto){
   const t=texto.replace(/[ \t]+/g,' ');const h=hoy();const r={titulo:'',fecha:'',especialidad:'',medico:'',centro:'',diagnostico:'',indicaciones:'',motivo:'',pruebas:[],proxima:null};
   // fechas
-  const fs=fechas(t).filter(x=>!/nacim|nac\.|f\.\s?nac|edad|naci[óo]/i.test(t.slice(Math.max(0,x.i-28),x.i)));
-  const pasadas=fs.filter(x=>x.f<=h).sort((a,b)=>b.f.localeCompare(a.f));
+  const fs=fechas(t).filter(x=>!/nacim|nac\.|f\.\s?nac|edad|naci[óo]|hospital|universitario|calle|c\/|avda|avenida|plaza|centro de salud/i.test(t.slice(Math.max(0,x.i-28),x.i)));
+  const pasadas=fs.filter(x=>x.f<=h&&!x.sinAno).sort((a,b)=>b.f.localeCompare(a.f));
   const conFecha=pasadas.find(x=>/fecha|consulta|informe|alta|visita/.test(x.ctx));
   r.fecha=(conFecha||pasadas[0]||{}).f||'';
   const fut=fs.filter(x=>x.f>h);
   const prox=fut.find(x=>/cita|revisi|control|pr[óo]xim|consulta|volver|acudir|seguimiento|d[íi]a/.test(x.ctx))||fut[0];
-  if(prox){const hm=/\b([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)\b/.exec(prox.after)||/\b([01]?\d|2[0-3])\s*[:h]\s*([0-5]\d)\b/.exec(prox.ctx);
-    r.proxima={fecha:prox.f,hora:hm?pad(hm[1])+':'+hm[2]:'',especialidad:'',motivo:''}}
+  if(prox){const HR=/\b([01]?\d|2[0-3])\s*[:.h]\s*([0-5]\d)\b/;const hm=HR.exec(prox.after)||HR.exec(t.slice(prox.i,prox.i+160))||HR.exec(prox.ctx);
+    const h1=!hm&&/a las\s+([01]?\d|2[0-3])\b/i.exec(t.slice(prox.i,prox.i+160));
+    r.proxima={fecha:prox.f,hora:hm?pad(hm[1])+':'+hm[2]:h1?pad(h1[1])+':00':'',especialidad:'',motivo:''}}
+  if(!r.fecha&&prox&&/citaci|cita previa|\bcita\s*:|le recordamos|ha sido citad|tiene (usted )?(una )?cita|fecha de (la )?cita/i.test(t))r.fecha=prox.f;
   // especialidad: la más mencionada
   let best=null,bn=0;for(const [n,re] of ESP){const c=(t.match(new RegExp(re.source,'gi'))||[]).length;if(c>bn){bn=c;best=n}}
   r.especialidad=best||'';if(r.proxima)r.proxima.especialidad=r.especialidad;
@@ -106,9 +123,9 @@ function analizar(texto){
   for(const l of cand){if(!PRUEBAS.test(l))continue;const s=l.replace(/^[-•*·\d.)\s]+/,'').slice(0,140);const k=s.toLowerCase();if(!vistos.has(k)&&s.length>3){vistos.add(k);r.pruebas.push(s)}if(r.pruebas.length>=8)break}
   // tipo de documento
   const tipos=[['Informe de alta',/informe de alta|alta hospitalaria/i],['Resultados de análisis',/resultados? de (laboratorio|an[áa]lisis)|hemograma|bioqu[íi]mica/i],['Informe de radiología',/informe radiol|t[ée]cnica:|hallazgos:/i],
-    ['Receta',/receta|prescripci[óo]n/i],['Citación',/citaci[óo]n|cita previa|le recordamos su cita/i],['Volante',/volante|hoja de derivaci[óo]n|interconsulta/i],['Justificante',/justificante|certificad/i],['Informe de consulta',/informe|consulta/i]];
+    ['Receta',/receta|prescripci[óo]n/i],['Citación',/citaci[óo]n|cita previa|\bcita\s*:|le recordamos su cita/i],['Volante',/volante|hoja de derivaci[óo]n|interconsulta/i],['Justificante',/justificante|certificad/i],['Informe de consulta',/informe|consulta/i]];
   const tp=tipos.find(x=>x[1].test(t));r.titulo=(tp?tp[0]:'Documento')+(r.especialidad&&r.especialidad!=='Análisis clínicos'?' de '+r.especialidad:'');
   return r;
 }
-window.OCR={leer,analizar,onProg:null,_fechas:fechas};
+window.OCR={leer,analizar,mejorar,onProg:null,_fechas:fechas};
 })();
