@@ -55,6 +55,7 @@ h3{font-size:19px;margin:24px 0 6px}
 p{margin:4px 0}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .chip{display:inline-block;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+.chip[aria-pressed=true]{background:var(--band);color:#fff;border-color:transparent}
 .chip.red{color:var(--acc);border-color:currentColor;background:transparent}
 .up{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
 .drop{border:2px dashed var(--line);border-radius:16px;padding:16px;background:var(--card);margin-bottom:16px}
@@ -111,10 +112,12 @@ pre{white-space:pre-wrap;font-size:13px;background:var(--card);padding:10px;bord
           <label class="btn big">+ Otra página<input type="file" id="cam2" accept="image/*" capture="environment" hidden></label>
           <button class="big pri" id="guardar">Guardar y leer</button>
         </div>
+        <label for="tipoB">¿Qué es?</label><select id="tipoB"><option value="">Que lo detecte la app</option><option value="justificante">Justificante</option><option value="informe">Parte o informe</option><option value="citacion">Citación</option><option value="analisis">Análisis o prueba</option><option value="receta">Receta</option><option value="otro">Otro</option></select>
         <button class="warn" id="descartar" style="width:100%;margin-top:8px">Descartar fotos</button>
       </div>
       <p class="note" id="upnote">El teléfono lee el texto del parte por sí solo y apunta la fecha, el médico, el diagnóstico y las pruebas. Nada sale de tu móvil.</p>
     </div>
+    <div class="row" id="filtros" style="margin:0 0 10px"></div>
     <div class="tools"><input type="search" id="q2" placeholder="Buscar en el texto de tus partes…" aria-label="Buscar documentos"></div>
     <div class="docs" id="docs"></div>
   </section>

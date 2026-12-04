@@ -62,7 +62,14 @@ const ESP=[
  ['Psiquiatría',/psiquiatr/i],['Psicología',/psicolog/i],['Rehabilitación',/rehabilitaci/i],['Fisioterapia',/fisioterap/i],['Oncología',/oncolog/i],
  ['Hematología',/hematolog/i],['Nefrología',/nefrolog/i],['Alergología',/alergolog/i],['Cirugía General',/cirug[íi]a general/i],
  ['Radiología',/radiolog|radiodiagn/i],['Análisis clínicos',/an[áa]lisis cl[íi]nicos|laboratorio|bioqu[íi]mica/i],['Urgencias',/urgencias/i],
- ['Odontología',/odontolog|dentista/i],['Unidad del Dolor',/unidad del dolor/i],['Vascular',/angiolog|cirug[íi]a vascular/i]
+ ['Odontología',/odontolog|dentista/i],['Unidad del Dolor',/unidad del dolor/i],['Vascular',/angiolog|cirug[íi]a vascular/i],
+ ['Inmunología',/i[nm]{1,2}unolog/i],['Pediatría',/pediatr/i],['Geriatría',/geriatr/i],['Enfermedades Infecciosas',/infecciosas|infectolog/i],
+ ['Medicina Nuclear',/medicina nuclear/i],['Cirugía Plástica',/cirug[íi]a pl[áa]stica/i],['Cirugía Maxilofacial',/maxilofacial/i],
+ ['Cirugía Torácica',/cirug[íi]a tor[áa]cica/i],['Cirugía Cardíaca',/cirug[íi]a card[íi]aca|cardiovascular/i],['Anestesia',/anestesi/i],
+ ['Hepatología',/hepatolog/i],['Nutrición',/nutrici[óo]n|diet[ée]tica/i],['Logopedia',/logoped/i],['Podología',/podolog/i],
+ ['Salud Mental',/salud mental/i],['Genética',/gen[ée]tica/i],['Medicina Preventiva',/medicina preventiva/i],['Medicina del Deporte',/medicina (del|de la actividad f[íi]sica y el) deporte/i],
+ ['Medicina del Trabajo',/medicina del trabajo|salud laboral/i],['Enfermería',/enfermer[íi]a/i],['Matrona',/matrona/i],['Oncología Radioterápica',/radioterap/i],
+ ['Unidad del Sueño',/unidad del sue[ñn]o/i],['Endoscopias',/unidad de endoscopia/i]
 ];
 const PRUEBAS=/(anal[íi]tica|an[áa]lisis de (sangre|orina)|hemograma|bioqu[íi]mica|resonancia|\bRMN?\b|\bTAC\b|\bTC\b|esc[áa]ner|ecograf[íi]a|\beco\b|radiograf[íi]a|\bRx\b|electrocardiograma|\bECG\b|ecocardiograma|holter|ergometr[íi]a|prueba de esfuerzo|colonoscopia|gastroscopia|endoscopia|biopsia|mamograf[íi]a|densitometr[íi]a|espirometr[íi]a|citolog[íi]a|electromiograf[íi]a|\bEMG\b|gammagraf[íi]a|audiometr[íi]a|campimetr[íi]a|interconsulta|derivaci[óo]n|volante)/i;
 const PIDE=/(solicit|se pide|pedir|pendiente|realizar|programa|se cita|citar|derivo|se deriva|interconsulta|control con|revisi[óo]n con|aportar|traer)/i;
@@ -101,7 +108,16 @@ function analizar(texto){
     r.proxima={fecha:prox.f,hora:hm?pad(hm[1])+':'+hm[2]:h1?pad(h1[1])+':00':'',especialidad:'',motivo:''}}
   if(!r.fecha&&prox&&/citaci|cita previa|\bcita\s*:|le recordamos|ha sido citad|tiene (usted )?(una )?cita|fecha de (la )?cita/i.test(t))r.fecha=prox.f;
   // especialidad: la más mencionada
-  let best=null,bn=0;for(const [n,re] of ESP){const c=(t.match(new RegExp(re.source,'gi'))||[]).length;if(c>bn){bn=c;best=n}}
+  // 1º: campos con etiqueta (Unidad peticionaria, Servicio solicitante, Especialidad, Agenda…)
+  let best=null,bn=0;
+  const LAB=/(unidad|servicio|secci[óo]n)\s+(peticionari[oa]|solicitante|petici[óo]n|de destino|destino|responsable)|especialidad|agenda|prestaci[óo]n|servicio|unidad/i;
+  const ls0=t.split('\n');
+  for(let i=0;i<ls0.length&&!best;i++){const m=LAB.exec(ls0[i]);if(!m)continue;
+    let v=ls0[i].slice(m.index+m[0].length).replace(/^[\s:.\-]+/,'').trim();if(v.length<3&&ls0[i+1])v=ls0[i+1].trim();if(!v)continue;
+    for(const [n,re] of ESP)if(re.test(v)){best=n;break}
+    if(!best&&/^(peticionari|solicitante|petici|destino|responsable|especialidad|agenda|prestaci)/i.test(m[0].replace(/^(unidad|servicio|secci[óo]n)\s+/i,''))){const w=v.split(/\s{2,}|[|;]/)[0].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g,'').trim().toLowerCase();if(w.length>3)best=w.charAt(0).toUpperCase()+w.slice(1,40)}}
+  if(!best)for(const [n,re] of ESP){const c=(t.match(new RegExp(re.source,'gi'))||[]).length;if(c>bn){bn=c;best=n}}
+  if(!best){const sm=/(?:servicio|consulta|unidad|departamento|secci[óo]n)\s+de\s+([A-ZÁÉÍÓÚÑa-záéíóúñ][a-záéíóúñA-ZÁÉÍÓÚÑ]{4,}(?:[ \t]+[A-ZÁÉÍÓÚÑa-záéíóúñ]{3,})?)/i.exec(t);if(sm){const w=sm[1].trim().toLowerCase();best=w.charAt(0).toUpperCase()+w.slice(1)}}
   r.especialidad=best||'';if(r.proxima)r.proxima.especialidad=r.especialidad;
   // médico
   const md=/\b(Dra?\.|Dr\b|Doctora?)[ \t]*\.?[ \t]*((?:[A-ZÁÉÍÓÚÑ][A-Za-zÁÉÍÓÚÑáéíóúñ]+\.?[ \t]?){1,4})/.exec(t);
@@ -122,9 +138,9 @@ function analizar(texto){
   const cand=[...S.indicaciones,...lns.filter(l=>PIDE.test(l))];const vistos=new Set();
   for(const l of cand){if(!PRUEBAS.test(l))continue;const s=l.replace(/^[-•*·\d.)\s]+/,'').slice(0,140);const k=s.toLowerCase();if(!vistos.has(k)&&s.length>3){vistos.add(k);r.pruebas.push(s)}if(r.pruebas.length>=8)break}
   // tipo de documento
-  const tipos=[['Informe de alta',/informe de alta|alta hospitalaria/i],['Resultados de análisis',/resultados? de (laboratorio|an[áa]lisis)|hemograma|bioqu[íi]mica/i],['Informe de radiología',/informe radiol|t[ée]cnica:|hallazgos:/i],
-    ['Receta',/receta|prescripci[óo]n/i],['Citación',/citaci[óo]n|cita previa|\bcita\s*:|le recordamos su cita/i],['Volante',/volante|hoja de derivaci[óo]n|interconsulta/i],['Justificante',/justificante|certificad/i],['Informe de consulta',/informe|consulta/i]];
-  const tp=tipos.find(x=>x[1].test(t));r.titulo=(tp?tp[0]:'Documento')+(r.especialidad&&r.especialidad!=='Análisis clínicos'?' de '+r.especialidad:'');
+  const tipos=[['Justificante',/justificante|certifica que|hace constar|ha (asistido|acudido|sido atendid)|asistencia a (la )?(consulta|cita)|ha permanecido/i],['Informe de alta',/informe de alta|alta hospitalaria/i],['Resultados de análisis',/resultados? de (laboratorio|an[áa]lisis)|hemograma|bioqu[íi]mica/i],['Informe de radiología',/informe radiol|t[ée]cnica:|hallazgos:/i],
+    ['Receta',/receta|prescripci[óo]n/i],['Citación',/citaci[óo]n|cita previa|\bcita\s*:|le recordamos su cita/i],['Volante',/volante|hoja de derivaci[óo]n|interconsulta/i],['Informe de consulta',/informe|consulta/i]];
+  const tp=tipos.find(x=>x[1].test(t));r.tipo=!tp?'otro':tp[0]==='Justificante'?'justificante':tp[0]==='Citación'?'citacion':tp[0]==='Receta'?'receta':/análisis|radiología/.test(tp[0])?'analisis':'informe';r.titulo=(tp?tp[0]:'Documento')+(r.especialidad&&r.especialidad!=='Análisis clínicos'?' de '+r.especialidad:'');
   return r;
 }
 window.OCR={leer,analizar,mejorar,onProg:null,_fechas:fechas};
