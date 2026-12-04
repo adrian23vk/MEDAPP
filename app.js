@@ -222,7 +222,7 @@ function ajustes(){const u=localStorage.getItem('ultimaCopia');
   <p class="note">${u?'Última copia: '+esc(flarga(u)):'Todavía no has hecho ninguna copia.'} Tienes ${citas.length} citas y ${partes.length} partes.</p>
   <button class="big pri" id="exp" style="margin-top:12px">Guardar copia de seguridad</button>
   <label class="btn big" style="margin-top:10px">Recuperar una copia<input type="file" id="imp" accept="application/json,.json" hidden></label>
-  <button id="cx" style="width:100%;margin-top:10px">Cerrar</button>`;
+  <button id="cx" style="width:100%;margin-top:10px">Cerrar</button><p class="note" style="text-align:center;margin-top:12px">Versión 7</p>`;
   ov.classList.add('open');dlg.querySelector('#cx').onclick=cerrar;dlg.querySelector('#exp').onclick=e=>exportar(e.currentTarget);
   dlg.querySelector('#imp').onchange=e=>{const f=e.target.files[0];if(f)importar(f)}}
 $('#ajustes').onclick=ajustes;

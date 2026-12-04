@@ -93,6 +93,8 @@ function fechas(t){const out=[];let m;
     out.push({f:`${y}-${pad(mo)}-${pad(d)}`,i:m.index,len:m[0].length,sinAno:!m[3]})}
   return out.map(x=>({...x,ctx:t.slice(Math.max(0,x.i-70),x.i+x.len+40).toLowerCase(),after:t.slice(x.i+x.len,x.i+x.len+40)}));
 }
+function norm(x){return String(x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/1/g,'i').replace(/0/g,'o').replace(/\|/g,'l')}
+function lev(a,b){const m=a.length,n=b.length;let p=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 function hoy(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 
 function analizar(texto){
@@ -113,13 +115,16 @@ function analizar(texto){
   // especialidad: la más mencionada
   // 1º: campos con etiqueta (Unidad peticionaria, Servicio solicitante, Especialidad, Agenda…)
   let best=null,bn=0;
-  const LAB=/((unidad|servicio|secci[óo]n)\s+(peticionari[oa]|solicitante|de petici[óo]n|de destino|destino|responsable)|especialidad|agenda|prestaci[óo]n|servicio|unidad)\s*:/i;
+  const LAB=/(unidad|servicio|secci[óo]n)\s*(petic\w*|pet[il1]c\w*|solicit\w*|de petici[óo]n|responsable)\s*[:;.,]?|(especialidad|agenda|prestaci[óo]n|servicio|unidad)\s*:/i;
   const ls0=t.split('\n');
   for(let i=0;i<ls0.length&&!best;i++){const m=LAB.exec(ls0[i]);if(!m)continue;
     let v=ls0[i].slice(m.index+m[0].length).replace(/^[\s:.\-]+/,'').trim();if(v.length<3&&ls0[i+1])v=ls0[i+1].trim();if(!v)continue;
-    for(const [n,re] of ESP)if(re.test(v)){best=n;break}
-    if(!best&&/^(peticionari|solicitante|petici|destino|responsable|especialidad|agenda|prestaci)/i.test(m[0].replace(/^(unidad|servicio|secci[óo]n)\s+/i,''))){const w=v.split(/\s{2,}|[|;]/)[0].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g,'').trim().toLowerCase();if(w.length>3)best=w.charAt(0).toUpperCase()+w.slice(1,40)}}
-  if(!best)for(const [n,re] of ESP){const c=(t.match(new RegExp(re.source,'gi'))||[]).length;if(c>bn){bn=c;best=n}}
+    const vn=norm(v);for(const [n,re] of ESP)if(re.test(v)||re.test(vn)){best=n;break}
+    if(!best){const ws=norm(v).toLowerCase().match(/[a-z]{6,}/g)||[];let bd=3;
+      for(const [n] of ESP){const nn=norm(n).toLowerCase().split(' ')[0];for(const w of ws){const d=lev(w,nn);if(d<bd&&d<=Math.floor(nn.length/5)){bd=d;best=n}}}}
+    if(!best&&/^(petic|pet[il1]c|solicit|destino|responsable|especialidad|agenda|prestaci)/i.test(m[0].replace(/^(unidad|servicio|secci[óo]n)\s+/i,''))){const w=v.split(/\s{2,}|[|;]/)[0].replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ ]/g,'').trim().toLowerCase();if(w.length>3)best=w.charAt(0).toUpperCase()+w.slice(1,40)}}
+  const tn=norm(t);
+  if(!best)for(const [n,re] of ESP){const c=Math.max((t.match(new RegExp(re.source,'gi'))||[]).length,(tn.match(new RegExp(re.source,'gi'))||[]).length);if(c>bn){bn=c;best=n}}
   if(!best){const sm=/(?:servicio|consulta|unidad|departamento|secci[óo]n)\s+de\s+([A-ZÁÉÍÓÚÑa-záéíóúñ][a-záéíóúñA-ZÁÉÍÓÚÑ]{4,}(?:[ \t]+[A-ZÁÉÍÓÚÑa-záéíóúñ]{3,})?)/i.exec(t);if(sm){const w=sm[1].trim().toLowerCase();best=w.charAt(0).toUpperCase()+w.slice(1)}}
   r.especialidad=best||'';if(r.proxima)r.proxima.especialidad=r.especialidad;
   // médico
