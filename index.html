@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#23308a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Carpeta médica">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Mi carpeta médica</title>
+<style>
+/* Carpeta del paciente: banda añil con la próxima cita como volante; pestañas de archivador abajo, como una app.
+   Colores: añil hospitalario, papel blanco, rojo cruz para lo urgente. Letra del sistema, grande y legible. */
+:root{color-scheme:light dark;--bg:#fff;--ink:#141821;--mute:#596070;--band:#23308a;--card:#f4f5fa;--line:#dfe2ec;--acc:#d93a40}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1218;--ink:#eef0f6;--mute:#a5abb9;--band:#171e55;--card:#191e29;--line:#2b3242;--acc:#ff6b70}}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+body{padding-bottom:calc(72px + env(safe-area-inset-bottom))}
+header{background:var(--band);color:#fff;padding:calc(16px + env(safe-area-inset-top)) 16px 0}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:28px;line-height:1.1;margin:0 0 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1 button{background:transparent;color:#fff;border-color:rgba(255,255,255,.35);font-size:15px;min-height:40px}
+.ticket{background:var(--bg);color:var(--ink);border-radius:14px 14px 0 0;display:grid;grid-template-columns:auto minmax(0,1fr)}
+.ticket .d{padding:18px 18px;border-right:2px dashed var(--line);text-align:center;min-width:96px}
+.ticket .d b{display:block;font-size:52px;line-height:1}.ticket .d span{display:block;color:var(--mute);font-size:14px}
+.ticket .b{padding:16px 18px}.ticket h2{font-size:22px;line-height:1.15;margin:2px 0 4px}
+.when{color:var(--acc);font-weight:700}
+main{padding:18px 16px}
+nav.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:10}
+nav.tabs a{text-align:center;padding:10px 4px 8px;color:var(--mute);text-decoration:none;font-size:13px;font-weight:600}
+nav.tabs a svg{display:block;margin:0 auto 2px;width:26px;height:26px}
+nav.tabs a[aria-current]{color:var(--band)}
+@media(prefers-color-scheme:dark){nav.tabs a[aria-current]{color:#9aa8ff}}
+button,.btn{font:inherit;font-size:16px;min-height:46px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pri{background:var(--band)!important;color:#fff!important;border-color:transparent!important}
+.warn{color:var(--acc)}
+.big{min-height:58px;font-size:18px;font-weight:700;width:100%}
+button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,textarea,select{font:inherit;font-size:16px;width:100%;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
+h3{font-size:19px;margin:24px 0 6px}
+.tools{display:flex;gap:10px;margin-bottom:8px}
+.item{display:grid;grid-template-columns:62px minmax(0,1fr);gap:14px;padding:16px 0;border-top:1px solid var(--line)}
+.item .dt{text-align:right}.item .dt b{display:block;font-size:26px;line-height:1}.item .dt span{display:block;font-size:12px;color:var(--mute)}
+.item h4{margin:0;font-size:18px}
+.meta{color:var(--mute);font-size:14px;margin:2px 0 6px}
+.k{font-weight:700}
+p{margin:4px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{display:inline-block;font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--ink);text-decoration:none}
+.chip.red{color:var(--acc);border-color:currentColor;background:transparent}
+.up{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.drop{border:2px dashed var(--line);border-radius:16px;padding:16px;background:var(--card);margin-bottom:16px}
+.pages{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
+.pages div{position:relative;flex:none}.pages img{height:120px;border-radius:8px;display:block}
+.pages button{position:absolute;top:4px;right:4px;min-height:34px;padding:2px 10px}
+.docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:12px}
+.doc{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--bg)}
+.doc .th{height:140px;background:var(--card);display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%;border:0;border-radius:0;padding:0}
+.doc .th img{width:100%;height:100%;object-fit:cover}
+.doc .in{padding:12px 14px}
+.doc h4{margin:0;font-size:17px}
+.bar{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .3s}
+.pend{list-style:none;padding:0;margin:0}
+.pend li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.pend input{width:26px;height:26px;flex:none;margin-top:1px}
+.done{text-decoration:line-through;color:var(--mute)}
+.empty{color:var(--mute);padding:16px 0}
+.note{font-size:13px;color:var(--mute)}
+#status{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;width:max-content;max-width:92vw;font-size:15px;display:none;z-index:30}
+.ov{position:fixed;inset:0;background:rgba(10,14,30,.6);display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) 10px 30px;z-index:20}
+.ov.open{display:flex}
+.dlg{background:var(--bg);border-radius:16px;padding:18px;width:min(640px,100%)}
+.dlg h2{margin:0 0 4px;font-size:22px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.viewer img{width:100%;border-radius:8px;margin-bottom:8px}
+details summary{cursor:pointer;color:var(--mute);font-size:14px;margin-top:10px}
+pre{white-space:pre-wrap;font-size:13px;background:var(--card);padding:10px;border-radius:8px;max-height:300px;overflow:auto}
+.sug{background:var(--card);border-radius:10px;padding:10px 12px;margin-top:10px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Mi carpeta médica <button id="ajustes" aria-label="Copias de seguridad">Copia</button></h1>
+  <div class="ticket" id="next"><div class="d"><b>·</b><span>Cargando</span></div><div class="b"><p class="meta">Abriendo tu carpeta…</p></div></div>
+</div></header>
+<main><div class="wrap">
+  <section id="v-citas">
+    <div class="tools"><input type="search" id="q" placeholder="Buscar citas…" aria-label="Buscar citas"><button class="pri" id="nueva" style="flex:none">+ Cita</button></div>
+    <h3>Próximas</h3><div id="prox"></div>
+    <h3>Ya pasadas</h3><div id="pas"></div>
+  </section>
+  <section id="v-partes" hidden>
+    <div class="drop">
+      <div class="up">
+        <label class="btn big pri">📷 Hacer foto<input type="file" id="cam" accept="image/*" capture="environment" hidden></label>
+        <label class="btn big">Subir PDF o foto<input type="file" id="file" multiple accept="application/pdf,image/*" hidden></label>
+      </div>
+      <div id="tray" hidden>
+        <p><b id="trayn"></b> Si el parte tiene más hojas, haz otra foto antes de guardar.</p>
+        <div class="pages" id="pages"></div>
+        <div class="up" style="margin:10px 0 0">
+          <label class="btn big">+ Otra página<input type="file" id="cam2" accept="image/*" capture="environment" hidden></label>
+          <button class="big pri" id="guardar">Guardar y leer</button>
+        </div>
+        <button class="warn" id="descartar" style="width:100%;margin-top:8px">Descartar fotos</button>
+      </div>
+      <p class="note" id="upnote">El teléfono lee el texto del parte por sí solo y apunta la fecha, el médico, el diagnóstico y las pruebas. Nada sale de tu móvil.</p>
+    </div>
+    <div class="tools"><input type="search" id="q2" placeholder="Buscar en el texto de tus partes…" aria-label="Buscar documentos"></div>
+    <div class="docs" id="docs"></div>
+  </section>
+  <section id="v-pendientes" hidden>
+    <p class="meta">Pruebas, análisis y gestiones que te han mandado. Márcalas cuando las hagas.</p>
+    <div class="tools"><input id="nuevop" placeholder="Añadir algo pendiente…" aria-label="Nuevo pendiente"><button class="pri" id="addp" style="flex:none">Añadir</button></div>
+    <ul class="pend" id="pend"></ul>
+  </section>
+</div></main>
+<nav class="tabs" id="tabs">
+  <a href="#citas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Citas</a>
+  <a href="#partes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13h6"/></svg>Partes</a>
+  <a href="#pendientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/></svg>Pendientes</a>
+</nav>
+<div class="ov" id="ov" role="dialog" aria-modal="true"><div class="dlg" id="dlg"></div></div>
+<div id="status" role="status"></div>
+<script src="vendor/tesseract.min.js" defer></script>
+<script src="vendor/pdf.min.js" defer></script>
+<script src="ocr.js" defer></script>
+<script src="app.js" defer></script>
+</body>
+</html>
